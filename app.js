@@ -1,6 +1,5 @@
 
 const PREFIX = "home360_xk29";
-
 const MQTT_URL = "wss://broker.hivemq.com:8884/mqtt";
 
 const tg = window.Telegram?.WebApp;
@@ -12,16 +11,15 @@ if (tg) {
   tg.setBackgroundColor("#101827");
 }
 
-// ==============================
-// ПОДКЛЮЧЕНИЕ MQTT
-// ==============================
-
 const clientId =
   "home360_web_" + Math.random().toString(16).slice(2, 12);
 
 let mqttClient = null;
-
 let connected = false;
+let hasState = false;
+
+let lightMode = "auto";
+let fanMode = "auto";
 
 let currentState = {
   armed: false,
@@ -36,45 +34,38 @@ let currentState = {
   ldr: 0,
   light: false,
   fan: false,
+  lightAuto: true,
+  fanAuto: true,
   lock: true,
   curtain: false
 };
 
-let lightMode = "auto";
-let fanMode = "auto";
-
 // ==============================
-// ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+// ЭЛЕМЕНТЫ
 // ==============================
 
-function element(id) {
+function el(id) {
   return document.getElementById(id);
 }
 
-function setText(id, value) {
-  const el = element(id);
-  if (el) el.textContent = value;
+function text(id, value) {
+  el(id).textContent = value;
 }
 
+// ==============================
+// СОЕДИНЕНИЕ
+// ==============================
+
 function setConnection(status, message) {
-  const dot = element("statusDot");
+  const dot = el("statusDot");
 
   dot.className = "dot";
 
-  if (status === "online") {
-    dot.classList.add("online");
-  }
+  if (status === "online") dot.classList.add("online");
+  if (status === "offline") dot.classList.add("offline");
 
-  if (status === "offline") {
-    dot.classList.add("offline");
-  }
-
-  setText("connectionText", message);
+  text("connectionText", message);
 }
-
-// ==============================
-// ПОДКЛЮЧЕНИЕ
-// ==============================
 
 function connectMQTT() {
 
@@ -92,18 +83,11 @@ function connectMQTT() {
 
     connected = true;
 
-    setConnection("online", "Онлайн");
+    setConnection("online", "MQTT онлайн");
+
+    mqttClient.subscribe(PREFIX + "/state");
 
     console.log("MQTT подключен");
-
-    mqttClient.subscribe(
-      PREFIX + "/state",
-      function (err) {
-        if (err) {
-          console.error("Ошибка подписки:", err);
-        }
-      }
-    );
 
   });
 
@@ -118,12 +102,10 @@ function connectMQTT() {
   });
 
   mqttClient.on("error", function (err) {
-    console.error("MQTT ошибка:", err);
+    console.error(err);
     connected = false;
-    setConnection("offline", "Ошибка связи");
+    setConnection("offline", "Ошибка MQTT");
   });
-
-  // Получение данных от ESP32
 
   mqttClient.on("message", function (topic, message) {
 
@@ -138,9 +120,14 @@ function connectMQTT() {
         ...data
       };
 
+      lightMode = currentState.lightAuto ? "auto" : "manual";
+      fanMode = currentState.fanAuto ? "auto" : "manual";
+
+      hasState = true;
+
       updateInterface();
 
-      setText(
+      text(
         "lastUpdate",
         "Обновлено: " + new Date().toLocaleTimeString("ru-RU")
       );
@@ -156,67 +143,36 @@ function connectMQTT() {
 }
 
 // ==============================
-// ОТПРАВКА КОМАНД
+// КОМАНДЫ
 // ==============================
 
 function send(command, value) {
 
   if (!connected || !mqttClient) {
-    alert("Нет подключения к HOME 360");
+    alert("Нет подключения к ESP32");
     return;
   }
 
-  const topic = PREFIX + "/" + command;
+  mqttClient.publish(
+    PREFIX + "/" + command,
+    String(value),
+    { qos: 0, retain: false }
+  );
 
-  mqttClient.publish(topic, String(value));
+  console.log("Отправлено:", command, value);
 
-  console.log("Команда:", topic, value);
-
-  if (command === "cmd/light") {
-    lightMode = value === "auto" ? "auto" : "manual";
-  }
-
-  if (command === "cmd/fan") {
-    fanMode = value === "auto" ? "auto" : "manual";
-  }
-
-  updateInterface();
 }
-
-// ==============================
-// УПРАВЛЕНИЕ ОХРАНОЙ
-// ==============================
 
 function toggleArm() {
-
-  const value = currentState.armed ? "0" : "1";
-
-  send("cmd/arm", value);
-
+  send("cmd/arm", currentState.armed ? "0" : "1");
 }
-
-// ==============================
-// УПРАВЛЕНИЕ ЗАМКОМ
-// ==============================
 
 function toggleLock() {
-
-  const value = currentState.lock ? "0" : "1";
-
-  send("cmd/lock", value);
-
+  send("cmd/lock", currentState.lock ? "0" : "1");
 }
 
-// ==============================
-// УПРАВЛЕНИЕ ШТОРАМИ
-// ==============================
-
 function toggleCurtain() {
-
-  const value = currentState.curtain ? "0" : "1";
-
-  send("cmd/curtain", value);
-
+  send("cmd/curtain", currentState.curtain ? "0" : "1");
 }
 
 // ==============================
@@ -227,92 +183,48 @@ function updateInterface() {
 
   const s = currentState;
 
-  // Температура и влажность
+  text("temperature", Number(s.temp).toFixed(1) + " °C");
+  text("humidity", Number(s.hum).toFixed(1) + " %");
 
-  setText("temperature", Number(s.temp).toFixed(1) + " °C");
-
-  setText("humidity", Number(s.hum).toFixed(1) + " %");
-
-  // Охрана
-
-  setText(
+  text(
     "armStatus",
     s.armed ? "Охрана включена" : "Охрана отключена"
   );
 
-  const armBtn = element("armBtn");
+  el("armBtn").textContent = s.armed ? "Отключить" : "Включить";
+  el("armBtn").className = s.armed ? "btn" : "btn green";
 
-  armBtn.textContent = s.armed ? "Отключить" : "Включить";
+  text("alarmStatus", s.alarm ? "ТРЕВОГА!" : "Нет тревоги");
+  text("alarmIcon", s.alarm ? "🚨" : "🟢");
 
-  armBtn.className = s.armed ? "btn" : "btn green";
+  el("alarmCard").classList.toggle("danger", !!s.alarm);
 
-  // Тревога
+  text("lockStatus", s.lock ? "Закрыт" : "Открыт");
+  text("lockBtn", s.lock ? "Открыть" : "Закрыть");
 
-  setText(
-    "alarmStatus",
-    s.alarm ? "ТРЕВОГА!" : "Нет тревоги"
-  );
+  text("curtainStatus", s.curtain ? "Открыты" : "Закрыты");
+  text("curtainBtn", s.curtain ? "Закрыть" : "Открыть");
 
-  setText("alarmIcon", s.alarm ? "🚨" : "🟢");
-
-  element("alarmStatus").parentElement.parentElement
-    .classList.toggle("danger", !!s.alarm);
-
-  // Замок
-
-  setText(
-    "lockStatus",
-    s.lock ? "Закрыт" : "Открыт"
-  );
-
-  setText(
-    "lockBtn",
-    s.lock ? "Открыть" : "Закрыть"
-  );
-
-  // Шторы
-
-  setText(
-    "curtainStatus",
-    s.curtain ? "Открыты" : "Закрыты"
-  );
-
-  setText(
-    "curtainBtn",
-    s.curtain ? "Закрыть" : "Открыть"
-  );
-
-  // Свет
-
-  setText(
+  text(
     "lightStatus",
     lightMode === "auto"
-      ? "Автоматический режим"
+      ? "Автоматический режим · " + (s.light ? "Включено" : "Выключено")
       : s.light ? "Включён вручную" : "Выключен вручную"
   );
 
-  // Вентилятор
-
-  setText(
+  text(
     "fanStatus",
     fanMode === "auto"
-      ? "Автоматический режим"
+      ? "Автоматический режим · " + (s.fan ? "Включён" : "Выключен")
       : s.fan ? "Включён вручную" : "Выключен вручную"
   );
 
-  // Датчики
-
-  setText("motion", s.motion ? "Обнаружено" : "Нет движения");
-
-  setText("door", s.door ? "Открыта" : "Закрыта");
-
-  setText("fire", s.fire ? "ОБНАРУЖЕН ОГОНЬ!" : "Не обнаружен");
-
-  setText("gas", s.gas);
-
-  setText("water", s.water);
-
-  setText("ldr", s.ldr);
+  text("motion", s.motion ? "Обнаружено" : "Нет движения");
+  text("door", s.door ? "Открыта" : "Закрыта");
+  text("fire", s.fire ? "ОБНАРУЖЕН ОГОНЬ!" : "Не обнаружен");
+  text("gas", s.gas);
+  text("water", s.water);
+  text("ldr", s.ldr);
 
 }
 
@@ -320,11 +232,9 @@ function updateInterface() {
 // ЗАПУСК
 // ==============================
 
-connectMQTT();
-
-// Делаем функции доступными HTML-кнопкам
-
 window.send = send;
 window.toggleArm = toggleArm;
 window.toggleLock = toggleLock;
 window.toggleCurtain = toggleCurtain;
+
+connectMQTT();
