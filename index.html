@@ -2,161 +2,478 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<meta name="theme-color" content="#101827">
-<title>HOME 360</title>
-<link rel="stylesheet" href="style.css">
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mqtt/dist/mqtt.min.js"></script>
+  <meta charset="UTF-8">
+
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+  >
+
+  <meta name="theme-color" content="#101827">
+
+  <title>HOME 360</title>
+
+  <link rel="stylesheet" href="style.css">
+
+  <!-- Telegram Mini App -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+  <!-- MQTT -->
+  <script src="https://cdn.jsdelivr.net/npm/mqtt/dist/mqtt.min.js"></script>
 </head>
 
 <body>
+
 <main class="container">
 
-<header class="header">
-  <div>
-    <div class="logo">HOME <span>360</span></div>
-    <div class="subtitle">СИСТЕМА УМНОГО ДОМА</div>
-  </div>
-  <div class="connection">
-    <span id="statusDot" class="dot"></span>
-    <span id="connectionText">Подключение...</span>
-  </div>
-</header>
+  <!-- HEADER -->
 
-<section class="welcome">
-  <h2>Мой дом 🏠</h2>
-  <p>Панель управления HOME 360</p>
-</section>
+  <header class="header">
 
-<section class="stats">
-  <div class="card stat">
-    <div class="icon">🌡️</div>
-    <div class="caption">Температура</div>
-    <div class="value" id="temperature">-- °C</div>
-  </div>
-  <div class="card stat">
-    <div class="icon">💧</div>
-    <div class="caption">Влажность</div>
-    <div class="value" id="humidity">-- %</div>
-  </div>
-</section>
+    <div>
+      <div class="logo">
+        HOME <span>360</span>
+      </div>
 
-<section class="section">
-<h3>🛡️ Безопасность</h3>
+      <div class="subtitle">
+        СИСТЕМА УМНОГО ДОМА
+      </div>
+    </div>
 
-<div class="card control">
-  <div>
-    <strong>Охранная система</strong>
-    <p id="armStatus">Отключена</p>
-  </div>
-  <button id="armBtn" class="btn green" onclick="toggleArm()">Включить</button>
-</div>
+    <div class="connection">
+      <span id="statusDot" class="dot"></span>
+      <span id="connectionText">Подключение...</span>
+    </div>
 
-<div class="card alarm" id="alarmCard">
-  <div>
-    <strong>Состояние тревоги</strong>
-    <p id="alarmStatus">Нет тревоги</p>
-  </div>
-  <span id="alarmIcon">🟢</span>
-</div>
-</section>
+  </header>
 
-<section class="section">
-<h3>🏠 Управление домом</h3>
 
-<div class="card control">
-  <div>
-    <strong>🔐 Дверной замок</strong>
-    <p id="lockStatus">Закрыт</p>
-  </div>
-  <button id="lockBtn" class="btn" onclick="toggleLock()">Открыть</button>
-</div>
+  <!-- WELCOME -->
 
-<div class="card control">
-  <div>
-    <strong>🪟 Шторы</strong>
-    <p id="curtainStatus">Закрыты</p>
-  </div>
-  <button id="curtainBtn" class="btn" onclick="toggleCurtain()">Открыть</button>
-</div>
+  <section class="welcome">
 
-<div class="card control">
-  <div>
-    <strong>💡 Освещение</strong>
-    <p id="lightStatus">Автоматический режим</p>
-  </div>
-  <div class="buttons">
-    <button class="btn small" onclick="send('cmd/light','1')">Вкл</button>
-    <button class="btn small" onclick="send('cmd/light','0')">Выкл</button>
-    <button class="btn small blue" onclick="send('cmd/light','auto')">Авто</button>
-  </div>
-</div>
+    <h2>Мой дом 🏠</h2>
 
-<div class="card control">
-  <div>
-    <strong>🌀 Вентилятор</strong>
-    <p id="fanStatus">Автоматический режим</p>
-  </div>
-  <div class="buttons">
-    <button class="btn small" onclick="send('cmd/fan','1')">Вкл</button>
-    <button class="btn small" onclick="send('cmd/fan','0')">Выкл</button>
-    <button class="btn small blue" onclick="send('cmd/fan','auto')">Авто</button>
-  </div>
-</div>
-</section>
+    <p>
+      Панель управления HOME 360
+    </p>
 
-<section class="section">
-<h3>📡 Датчики</h3>
-<div class="sensor-grid">
+  </section>
 
-<div class="card sensor">
-  <span>🚶</span>
-  <strong>Движение</strong>
-  <p id="motion">Нет</p>
-</div>
 
-<div class="card sensor">
-  <span>🚪</span>
-  <strong>Дверь</strong>
-  <p id="door">Закрыта</p>
-</div>
+  <!-- TEMPERATURE AND HUMIDITY -->
 
-<div class="card sensor">
-  <span>🔥</span>
-  <strong>Огонь</strong>
-  <p id="fire">Нет</p>
-</div>
+  <section class="stats">
 
-<div class="card sensor">
-  <span>☠️</span>
-  <strong>Газ MQ-2</strong>
-  <p id="gas">0</p>
-</div>
+    <div class="card stat">
 
-<div class="card sensor">
-  <span>💦</span>
-  <strong>Вода</strong>
-  <p id="water">0</p>
-</div>
+      <div class="icon">🌡️</div>
 
-<div class="card sensor">
-  <span>☀️</span>
-  <strong>Освещённость</strong>
-  <p id="ldr">0</p>
-</div>
+      <div class="caption">
+        Температура
+      </div>
 
-</div>
-</section>
+      <div class="value" id="temperature">
+        -- °C
+      </div>
 
-<footer>
-HOME 360 · УМНЫЙ ДОМ
-<p id="lastUpdate">Ожидание данных ESP32...</p>
-</footer>
+    </div>
+
+
+    <div class="card stat">
+
+      <div class="icon">💧</div>
+
+      <div class="caption">
+        Влажность
+      </div>
+
+      <div class="value" id="humidity">
+        -- %
+      </div>
+
+    </div>
+
+  </section>
+
+
+  <!-- SECURITY -->
+
+  <section class="section">
+
+    <h3>🛡️ Безопасность</h3>
+
+    <div class="card control">
+
+      <div>
+        <strong>Охранная система</strong>
+
+        <p id="armStatus">
+          Охрана отключена
+        </p>
+      </div>
+
+      <button
+        id="armBtn"
+        class="btn green"
+        onclick="toggleArm()"
+      >
+        Включить
+      </button>
+
+    </div>
+
+
+    <!-- ALARM -->
+
+    <div class="card alarm" id="alarmCard">
+
+      <div>
+
+        <strong>
+          Состояние тревоги
+        </strong>
+
+        <p id="alarmStatus">
+          Нет тревоги
+        </p>
+
+      </div>
+
+      <span id="alarmIcon">
+        🟢
+      </span>
+
+    </div>
+
+  </section>
+
+
+  <!-- HOME CONTROL -->
+
+  <section class="section">
+
+    <h3>🏠 Управление домом</h3>
+
+
+    <!-- DOOR LOCK -->
+
+    <div class="card control">
+
+      <div>
+
+        <strong>🔐 Дверной замок</strong>
+
+        <p id="lockStatus">
+          Закрыт
+        </p>
+
+      </div>
+
+      <button
+        id="lockBtn"
+        class="btn"
+        onclick="toggleLock()"
+      >
+        Открыть
+      </button>
+
+    </div>
+
+
+    <!-- CURTAINS -->
+
+    <div class="card control">
+
+      <div>
+
+        <strong>🪟 Шторы</strong>
+
+        <p id="curtainStatus">
+          Закрыты
+        </p>
+
+      </div>
+
+      <button
+        id="curtainBtn"
+        class="btn"
+        onclick="toggleCurtain()"
+      >
+        Открыть
+      </button>
+
+    </div>
+
+
+    <!-- LIGHT -->
+
+    <div class="card control">
+
+      <div>
+
+        <strong>💡 Освещение</strong>
+
+        <p id="lightStatus">
+          Автоматический режим
+        </p>
+
+      </div>
+
+      <div class="buttons">
+
+        <button
+          class="btn small"
+          onclick="send('cmd/light','1')"
+        >
+          Вкл
+        </button>
+
+        <button
+          class="btn small"
+          onclick="send('cmd/light','0')"
+        >
+          Выкл
+        </button>
+
+        <button
+          class="btn small blue"
+          onclick="send('cmd/light','auto')"
+        >
+          Авто
+        </button>
+
+      </div>
+
+    </div>
+
+
+    <!-- FAN -->
+
+    <div class="card control">
+
+      <div>
+
+        <strong>🌀 Вентилятор</strong>
+
+        <p id="fanStatus">
+          Автоматический режим
+        </p>
+
+      </div>
+
+      <div class="buttons">
+
+        <button
+          class="btn small"
+          onclick="send('cmd/fan','1')"
+        >
+          Вкл
+        </button>
+
+        <button
+          class="btn small"
+          onclick="send('cmd/fan','0')"
+        >
+          Выкл
+        </button>
+
+        <button
+          class="btn small blue"
+          onclick="send('cmd/fan','auto')"
+        >
+          Авто
+        </button>
+
+      </div>
+
+    </div>
+
+  </section>
+
+
+  <!-- SENSORS -->
+
+  <section class="section">
+
+    <h3>📡 Датчики</h3>
+
+    <div class="sensor-grid">
+
+
+      <!-- MOTION -->
+
+      <div class="card sensor">
+
+        <span>🚶</span>
+
+        <strong>
+          Движение
+        </strong>
+
+        <p id="motion">
+          Нет
+        </p>
+
+      </div>
+
+
+      <!-- DOOR -->
+
+      <div class="card sensor">
+
+        <span>🚪</span>
+
+        <strong>
+          Дверь
+        </strong>
+
+        <p id="door">
+          Закрыта
+        </p>
+
+      </div>
+
+
+      <!-- FIRE -->
+
+      <div class="card sensor">
+
+        <span>🔥</span>
+
+        <strong>
+          Огонь
+        </strong>
+
+        <p id="fire">
+          Нет
+        </p>
+
+      </div>
+
+
+      <!-- GAS -->
+
+      <div class="card sensor">
+
+        <span>☠️</span>
+
+        <strong>
+          Газ MQ-2
+        </strong>
+
+        <p id="gas">
+          0
+        </p>
+
+      </div>
+
+
+      <!-- WATER -->
+
+      <div class="card sensor">
+
+        <span>💦</span>
+
+        <strong>
+          Вода
+        </strong>
+
+        <p id="water">
+          0
+        </p>
+
+      </div>
+
+
+      <!-- LIGHT SENSOR -->
+
+      <div class="card sensor">
+
+        <span>☀️</span>
+
+        <strong>
+          Освещённость
+        </strong>
+
+        <p id="ldr">
+          0
+        </p>
+
+      </div>
+
+    </div>
+
+  </section>
+
+
+  <!-- SYSTEM INFORMATION -->
+
+  <section class="section">
+
+    <h3>📊 Система</h3>
+
+    <div class="card">
+
+      <div class="control">
+
+        <strong>Подключение MQTT</strong>
+
+        <span id="connectionText">
+          Подключение...
+        </span>
+
+      </div>
+
+      <div class="control">
+
+        <strong>ESP32</strong>
+
+        <span id="espStatus">
+          Ожидание
+        </span>
+
+      </div>
+
+      <div class="control">
+
+        <strong>Последнее обновление</strong>
+
+        <span id="lastUpdate">
+          Ожидание данных
+        </span>
+
+      </div>
+
+    </div>
+
+  </section>
+
+
+  <!-- FOOTER -->
+
+  <footer>
+
+    <div class="logo">
+      HOME <span>360</span>
+    </div>
+
+    <p>
+      УМНЫЙ ДОМ · ESP32 · TELEGRAM
+    </p>
+
+    <p>
+      Система автоматизации дома
+    </p>
+
+  </footer>
 
 </main>
 
+
+<!-- APPLICATION -->
+
 <script src="app.js"></script>
+
 </body>
 </html>
