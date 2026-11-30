@@ -11,26 +11,16 @@ if (tg) {
   tg.setBackgroundColor("#101827");
 }
 
-// =====================================
-// NFC HOME 360
-// =====================================
+// Проверяем запуск через NFC
+const startParam = tg?.initDataUnsafe?.start_param ||
+  new URLSearchParams(window.location.search)
+    .get("tgWebAppStartParam");
 
-// Telegram передает параметр startapp через start_param
-let nfcPending =
-  tg?.initDataUnsafe?.start_param === "nfc";
-
-let nfcExecuted = false;
-
-// =====================================
-// MQTT
-// =====================================
-
-const clientId =
-  "home360_web_" + Math.random().toString(16).slice(2, 12);
+const nfcLaunch = startParam === "nfc";
 
 let mqttClient = null;
 let connected = false;
-let hasState = false;
+let nfcCommandSent = false;
 
 let lightMode = "auto";
 let fanMode = "auto";
@@ -55,7 +45,7 @@ let currentState = {
 };
 
 // =====================================
-// HTML ELEMENTS
+// ELEMENTS
 // =====================================
 
 function el(id) {
@@ -63,12 +53,12 @@ function el(id) {
 }
 
 function text(id, value) {
-  const element = el(id);
-  if (element) element.textContent = value;
+  const node = el(id);
+  if (node) node.textContent = value;
 }
 
 // =====================================
-// CONNECTION STATUS
+// CONNECTION
 // =====================================
 
 function setConnection(status, message) {
@@ -85,103 +75,74 @@ function setConnection(status, message) {
 }
 
 // =====================================
-// SEND MQTT COMMAND
+// NFC COMMAND
 // =====================================
 
-function send(command, value) {
-  if (!connected || !mqttClient) {
-    console.error("MQTT не подключен");
-    text("lastUpdate", "Нет подключения к MQTT");
-    return false;
+function handleNFCLaunch() {
+  if (!nfcLaunch || nfcCommandSent) return;
+  if (!connected || !mqttClient) return;
+
+  // Защита от повторной отправки при быстром обновлении страницы
+  const lastNFC = Number(
+    localStorage.getItem("home360_last_nfc") || 0
+  );
+
+  if (Date.now() - lastNFC < 4000) {
+    console.log("NFC: повторный запуск пропущен");
+    return;
   }
 
+  nfcCommandSent = true;
+
+  localStorage.setItem(
+    "home360_last_nfc",
+    String(Date.now())
+  );
+
   mqttClient.publish(
-    PREFIX + "/" + command,
-    String(value),
+    PREFIX + "/cmd/toggleArm",
+    "1",
     { qos: 0, retain: false },
     function(error) {
       if (error) {
-        console.error("Ошибка отправки:", error);
+        console.error("NFC MQTT error:", error);
+        return;
       }
+
+      console.log("NFC: команда переключения отправлена");
     }
   );
-
-  console.log("MQTT:", command, value);
-  return true;
 }
 
 // =====================================
-// NFC ARM TOGGLE
-// =====================================
-
-function executeNFC() {
-
-  if (!nfcPending || nfcExecuted || !hasState || !connected) {
-    return;
-  }
-
-  // Защита от повторного выполнения в этом запуске
-  nfcExecuted = true;
-  nfcPending = false;
-
-  // Получаем реальное состояние ESP32
-  const nextState = currentState.armed ? "0" : "1";
-
-  const success = send("cmd/arm", nextState);
-
-  if (!success) {
-    nfcPending = true;
-    nfcExecuted = false;
-    return;
-  }
-
-  console.log(
-    "HOME 360 NFC:",
-    nextState === "1"
-      ? "ОХРАНА ВКЛЮЧЕНА"
-      : "ОХРАНА ОТКЛЮЧЕНА"
-  );
-
-  text(
-    "lastUpdate",
-    nextState === "1"
-      ? "NFC: отправлена команда ВКЛЮЧИТЬ охрану"
-      : "NFC: отправлена команда ОТКЛЮЧИТЬ охрану"
-  );
-}
-
-// =====================================
-// CONNECT MQTT
+// MQTT CONNECTION
 // =====================================
 
 function connectMQTT() {
-
   setConnection("connecting", "Подключение...");
 
+  const clientId =
+    "home360_web_" + Math.random().toString(16).slice(2, 12);
+
   mqttClient = mqtt.connect(MQTT_URL, {
-    clientId: clientId,
+    clientId,
     clean: true,
-    connectTimeout: 15000,
+    connectTimeout: 10000,
     reconnectPeriod: 3000,
     keepalive: 30
   });
 
   mqttClient.on("connect", function() {
-
     connected = true;
 
     setConnection("online", "MQTT онлайн");
 
-    mqttClient.subscribe(PREFIX + "/state", function(error) {
-      if (error) {
-        console.error("Ошибка подписки:", error);
-      } else {
-        console.log("Подписка на состояние ESP32");
-      }
-    });
+    mqttClient.subscribe(PREFIX + "/state");
 
     console.log("MQTT подключен");
 
+    // NFC-команда только после подключения
+    handleNFCLaunch();
   });
 
   mqttClient.on("reconnect", function() {
@@ -194,27 +155,16 @@ function connectMQTT() {
     setConnection("offline", "Нет связи");
   });
 
-  mqttClient.on("close", function() {
-    connected = false;
-    setConnection("offline", "Соединение закрыто");
-  });
-
-  mqttClient.on("error", function(error) {
-    console.error("MQTT ERROR:", error);
+  mqttClient.on("error", function(err) {
+    console.error(err);
     connected = false;
     setConnection("offline", "Ошибка MQTT");
   });
 
-  // ===================================
-  // RECEIVE ESP32 STATE
-  // ===================================
-
   mqttClient.on("message", function(topic, message) {
-
     if (topic !== PREFIX + "/state") return;
 
     try {
-
       const data = JSON.parse(message.toString());
 
       currentState = {
@@ -225,8 +175,6 @@ function connectMQTT() {
       lightMode = currentState.lightAuto ? "auto" : "manual";
       fanMode = currentState.fanAuto ? "auto" : "manual";
 
-      hasState = true;
-
       updateInterface();
 
       text(
@@ -235,37 +183,36 @@ function connectMQTT() {
         new Date().toLocaleTimeString("ru-RU")
       );
 
-      // NFC выполняется только после получения
-      // актуального состояния от ESP32
-      executeNFC();
-
     } catch(error) {
       console.error("Ошибка JSON:", error);
     }
-
   });
-
 }
 
 // =====================================
-// ARM BUTTON
+// COMMANDS
 // =====================================
+
+function send(command, value) {
+  if (!connected || !mqttClient) {
+    alert("Нет подключения к ESP32");
+    return;
+  }
+
+  mqttClient.publish(
+    PREFIX + "/" + command,
+    String(value),
+    { qos: 0, retain: false }
+  );
+}
 
 function toggleArm() {
   send("cmd/arm", currentState.armed ? "0" : "1");
 }
 
-// =====================================
-// LOCK BUTTON
-// =====================================
-
 function toggleLock() {
   send("cmd/lock", currentState.lock ? "0" : "1");
 }
-
-// =====================================
-// CURTAIN BUTTON
-// =====================================
 
 function toggleCurtain() {
   send("cmd/curtain", currentState.curtain ? "0" : "1");
@@ -276,7 +223,6 @@ function toggleCurtain() {
 // =====================================
 
 function updateInterface() {
-
   const s = currentState;
 
   text("temperature", Number(s.temp).toFixed(1) + " °C");
@@ -298,7 +244,6 @@ function updateInterface() {
   text("alarmIcon", s.alarm ? "🚨" : "🟢");
 
   const alarmCard = el("alarmCard");
-
   if (alarmCard) {
     alarmCard.classList.toggle("danger", !!s.alarm);
   }
@@ -326,14 +271,14 @@ function updateInterface() {
   text("motion", s.motion ? "Обнаружено" : "Нет движения");
   text("door", s.door ? "Открыта" : "Закрыта");
   text("fire", s.fire ? "ОБНАРУЖЕН ОГОНЬ!" : "Не обнаружен");
+
   text("gas", s.gas);
   text("water", s.water);
   text("ldr", s.ldr);
-
 }
 
 // =====================================
-// GLOBAL FUNCTIONS FOR HTML BUTTONS
+// GLOBAL FUNCTIONS
 // =====================================
 
 window.send = send;
@@ -342,10 +287,7 @@ window.toggleLock = toggleLock;
 window.toggleCurtain = toggleCurtain;
 
 // =====================================
-// START HOME 360
+// START
 // =====================================
 
 connectMQTT();
-
-console.log("HOME 360 STARTED");
-console.log("NFC START PARAM:", tg?.initDataUnsafe?.start_param);
