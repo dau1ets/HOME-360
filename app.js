@@ -38,13 +38,20 @@ let currentState = {
   curtain: false
 };
 
+// ======================================
+// HTML ELEMENTS
+// ======================================
+
 function el(id) {
   return document.getElementById(id);
 }
 
 function text(id, value) {
   const element = el(id);
-  if (element) element.textContent = value;
+
+  if (element) {
+    element.textContent = value;
+  }
 }
 
 // ======================================
@@ -68,6 +75,7 @@ function setConnection(status, message) {
   }
 
   text("connectionText", message);
+  text("mqttStatus", message);
 }
 
 // ======================================
@@ -93,7 +101,7 @@ function connectMQTT() {
     connected = true;
 
     setConnection(
-      "online",
+      "connecting",
       "MQTT онлайн · ожидание ESP32"
     );
 
@@ -102,7 +110,7 @@ function connectMQTT() {
       if (error) {
         console.error("Ошибка подписки:", error);
       } else {
-        console.log("Подписка на HOME 360 выполнена");
+        console.log("HOME 360: подписка выполнена");
       }
 
     });
@@ -171,6 +179,8 @@ function connectMQTT() {
         new Date().toLocaleTimeString("ru-RU")
       );
 
+      text("espStatus", "Подключена");
+
     }
 
     catch(error) {
@@ -184,26 +194,36 @@ function connectMQTT() {
 }
 
 // ======================================
-// CHECK ESP32 CONNECTION
+// ESP32 CONNECTION MONITOR
 // ======================================
 
 setInterval(function() {
 
-  if (!connected) return;
+  if (!connected) {
+
+    text("espStatus", "Нет подключения");
+    return;
+
+  }
 
   if (!hasState) {
 
+    text("espStatus", "Ожидание данных");
+
     setConnection(
       "connecting",
-      "Ожидание данных ESP32"
+      "Ожидание ESP32"
     );
 
     return;
+
   }
 
   const difference = Date.now() - lastStateTime;
 
   if (difference > 7000) {
+
+    text("espStatus", "Нет связи");
 
     setConnection(
       "offline",
@@ -211,6 +231,8 @@ setInterval(function() {
     );
 
   } else {
+
+    text("espStatus", "Подключена");
 
     setConnection(
       "online",
@@ -229,7 +251,7 @@ function send(command, value) {
 
   if (!connected || !mqttClient) {
 
-    alert("Нет подключения к MQTT");
+    alert("Нет подключения к MQTT!");
 
     return;
 
@@ -238,7 +260,10 @@ function send(command, value) {
   mqttClient.publish(
     PREFIX + "/" + command,
     String(value),
-    { qos: 0, retain: false },
+    {
+      qos: 0,
+      retain: false
+    },
     function(error) {
 
       if (error) {
@@ -248,12 +273,12 @@ function send(command, value) {
     }
   );
 
-  console.log("[COMMAND]", command, value);
+  console.log("[HOME 360]", command, value);
 
 }
 
 // ======================================
-// BUTTONS
+// SECURITY
 // ======================================
 
 function toggleArm() {
@@ -265,6 +290,10 @@ function toggleArm() {
 
 }
 
+// ======================================
+// DOOR LOCK
+// ======================================
+
 function toggleLock() {
 
   send(
@@ -273,6 +302,10 @@ function toggleLock() {
   );
 
 }
+
+// ======================================
+// CURTAINS
+// ======================================
 
 function toggleCurtain() {
 
@@ -291,19 +324,19 @@ function updateInterface() {
 
   const s = currentState;
 
-  // Temperature
+  // TEMPERATURE
   text(
     "temperature",
     Number(s.temp).toFixed(1) + " °C"
   );
 
-  // Humidity
+  // HUMIDITY
   text(
     "humidity",
     Number(s.hum).toFixed(1) + " %"
   );
 
-  // Security
+  // SECURITY
   text(
     "armStatus",
     s.armed ? "Охрана включена" : "Охрана отключена"
@@ -315,11 +348,13 @@ function updateInterface() {
   );
 
   if (el("armBtn")) {
+
     el("armBtn").className =
       s.armed ? "btn" : "btn green";
+
   }
 
-  // Alarm
+  // ALARM
   text(
     "alarmStatus",
     s.alarm ? "ТРЕВОГА!" : "Нет тревоги"
@@ -331,13 +366,15 @@ function updateInterface() {
   );
 
   if (el("alarmCard")) {
+
     el("alarmCard").classList.toggle(
       "danger",
       !!s.alarm
     );
+
   }
 
-  // Door lock
+  // LOCK
   text(
     "lockStatus",
     s.lock ? "Закрыт" : "Открыт"
@@ -348,7 +385,7 @@ function updateInterface() {
     s.lock ? "Открыть" : "Закрыть"
   );
 
-  // Curtains
+  // CURTAINS
   text(
     "curtainStatus",
     s.curtain ? "Открыты" : "Закрыты"
@@ -359,7 +396,7 @@ function updateInterface() {
     s.curtain ? "Закрыть" : "Открыть"
   );
 
-  // Lighting
+  // LIGHT
   text(
     "lightStatus",
 
@@ -372,7 +409,7 @@ function updateInterface() {
         : "Выключено вручную"
   );
 
-  // Fan
+  // FAN
   text(
     "fanStatus",
 
@@ -385,7 +422,7 @@ function updateInterface() {
         : "Выключен вручную"
   );
 
-  // Sensors
+  // SENSORS
   text(
     "motion",
     s.motion ? "Обнаружено" : "Нет движения"
@@ -408,7 +445,7 @@ function updateInterface() {
 }
 
 // ======================================
-// START
+// START APPLICATION
 // ======================================
 
 window.send = send;
